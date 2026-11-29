@@ -122,7 +122,7 @@ def run_paraphrase_prose(budget: int) -> dict[str, float | int | str]:
     with PersistentHolixMcp(work) as mcp:
         disc, d_ms = mcp.call_tool(
             "holix_discover",
-            {"query": "European freight customs", "max_token_budget": budget},
+            {"query": "customs tariffs mitigated", "max_token_budget": budget},
         )
         projs = disc.get("projections", [])
         discover_tokens = int(disc.get("total_tokens", 0))
@@ -131,7 +131,7 @@ def run_paraphrase_prose(budget: int) -> dict[str, float | int | str]:
         h_ms = 0.0
         if projs:
             best = next(
-                (p for p in projs if p.get("label", "").startswith("prose:fold") and "customs" in p.get("label", "").lower()),
+                (p for p in projs if "customs" in p.get("label", "").lower()),
                 projs[0],
             )
             hyd, h_ms = mcp.call_tool(

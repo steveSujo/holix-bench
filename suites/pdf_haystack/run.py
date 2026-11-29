@@ -143,6 +143,7 @@ def main() -> None:
     query_ms = 0.0
     hits = 0
     hydrated_ok = 0
+    fail_closed_oversized = 0
 
     with PersistentHolixMcp(work) as mcp:
         for q, expected_name in queries[: args.limit]:
@@ -157,14 +158,19 @@ def main() -> None:
             if matched:
                 hits += 1
                 if hydrated_ok < 3:
-                    hyd, h_ms = mcp.call_tool(
-                        "holix_hydrate",
-                        {"ref": matched["ref"], "discovery_mode": False},
-                    )
-                    query_ms += h_ms
-                    hydrate_tokens += min((int(hyd.get("byte_len", 0)) + 3) // 4, 256)
-                    if hyd.get("byte_len", 0) > 0:
-                        hydrated_ok += 1
+                    try:
+                        hyd, h_ms = mcp.call_tool(
+                            "holix_hydrate",
+                            {"ref": matched["ref"], "discovery_mode": False},
+                        )
+                        query_ms += h_ms
+                        hydrate_tokens += min((int(hyd.get("byte_len", 0)) + 3) // 4, 256)
+                        if hyd.get("byte_len", 0) > 0:
+                            hydrated_ok += 1
+                    except RuntimeError as exc:
+                        if "SpanExceedsMaxBytes" not in str(exc):
+                            raise
+                        fail_closed_oversized += 1
 
     holix_tokens = discover_tokens + hydrate_tokens
     reduction_pct = 100.0 * (1.0 - (holix_tokens / max(raw_tokens, 1)))
@@ -179,6 +185,7 @@ def main() -> None:
         "reduction_pct": round(reduction_pct, 2),
         "recall": f"{hits}/{min(len(queries), args.limit)}",
         "hydrated_ok": hydrated_ok,
+        "fail_closed_oversized": fail_closed_oversized,
         "ingest_ms": round(ingest_ms, 1),
         "mcp_query_ms": round(query_ms, 1),
     }

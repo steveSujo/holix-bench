@@ -173,16 +173,13 @@ def main() -> None:
                         fail_closed_oversized += 1
 
     holix_tokens = discover_tokens + hydrate_tokens
-    reduction_pct = 100.0 * (1.0 - (holix_tokens / max(raw_tokens, 1)))
-    res = {
+    res: dict[str, float | int | str] = {
         "holix_version": holix_version(),
         "mode": mode,
         "pdfs": len(pdfs),
         "raw_mb": round(raw_bytes / (1024 * 1024), 2),
-        "raw_tokens": raw_tokens,
         "discover_tokens": discover_tokens,
         "holix_tokens": holix_tokens,
-        "reduction_pct": round(reduction_pct, 2),
         "recall": f"{hits}/{min(len(queries), args.limit)}",
         "hydrated_ok": hydrated_ok,
         "fail_closed_oversized": fail_closed_oversized,

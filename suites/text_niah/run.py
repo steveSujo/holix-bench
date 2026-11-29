@@ -94,27 +94,26 @@ def run_length(length_tokens: int, budget: int) -> dict[str, float | int | str]:
     }
 
 
-def run_paraphrase_prose(budget: int) -> dict[str, float | int | str]:
+def run_paraphrase_prose(budget: int, target_tokens: int = 32768) -> dict[str, float | int | str]:
     work = ROOT / "corpora" / "text_niah_prose"
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
 
-    filler_a = (
-        "Quarterly infrastructure budgeting focuses on database storage tiers, automated backups, and regional failover drills. "
-        * 14
-    )
-    filler_b = (
-        "Engineering teams review compiler diagnostics, memory allocation profiles, and latency percentiles during weekly triage. "
-        * 14
-    )
+    haystack = build_haystack_text(target_tokens)
     target_prose = (
         "European freight shipments face updated customs tariff mitigation rules for SKU-4401 starting next quarter.\n\n"
         "Logistics coordinators must attach verified origin certificates before clearing port inspection.\n\n"
     )
-    prose_doc = f"{filler_a}\n\n{target_prose}\n\n{filler_b}"
-    (work / "logistics_memo.txt").write_text(prose_doc, encoding="utf-8")
-    raw_bytes = len(prose_doc.encode("utf-8"))
+    part_len = max(len(haystack) // 20, 1)
+    for i in range(20):
+        chunk = haystack[i * part_len : (i + 1) * part_len]
+        if i == 10:
+            prose_doc = f"{chunk[:600]}\n\n{target_prose}\n\n{chunk[600:]}"
+        else:
+            prose_doc = chunk
+        (work / f"essay_{i:02d}.txt").write_text(prose_doc, encoding="utf-8")
+    raw_bytes = sum(p.stat().st_size for p in work.glob("*.txt"))
 
     _, ingest_ms = run_holix_cli(["ingest", "."], cwd=work)
 

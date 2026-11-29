@@ -41,7 +41,7 @@ def run_benchmark(target_tokens: int) -> dict[str, float | int | str]:
         "Subject: RFQ-7719\r\n  Urgent\r\n"
         'Content-Type: multipart/mixed; boundary="B1"\r\n\r\n'
         "--B1\r\nContent-Type: text/plain\r\n\r\n"
-        "Please quote NEEDLE-EMAIL-BENCH-7719 for delivery.\r\n"
+        "Please quote NEEDLE-EMAIL-BENCH-7719 for SKU-BENCH-9042 delivery.\r\n"
         "--B1\r\nContent-Type: application/pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n"
         "JVBERi0xLjQKAAAA\r\n--B1--\r\n"
     )
@@ -66,6 +66,7 @@ def run_benchmark(target_tokens: int) -> dict[str, float | int | str]:
     hydrate_tokens = 0
     hits = 0
     query_ms = 0.0
+    rfq_ref = "holix://local/rfq.eml#b:0-128"
 
     with PersistentHolixMcp(local_dir) as mcp:
         for q, expected_uri in queries:
@@ -79,6 +80,8 @@ def run_benchmark(target_tokens: int) -> dict[str, float | int | str]:
             matched = next((p for p in projs if expected_uri in p.get("uri", "")), None)
             if matched:
                 hits += 1
+                if expected_uri == "rfq.eml":
+                    rfq_ref = matched["ref"]
                 hyd, h_ms = mcp.call_tool(
                     "holix_hydrate",
                     {"ref": matched["ref"], "discovery_mode": False},
@@ -104,6 +107,44 @@ def run_benchmark(target_tokens: int) -> dict[str, float | int | str]:
         self_heal_ok = "SKU-BENCH-9042" in heal.get("text", "")
         query_ms += rd_ms + heal_ms
 
+        # M14/M15 semantic memory checks: auto_entities + blackboard + annotation + expand_hops
+        link_res, link_ms = mcp.call_tool("holix_link", {"action": "auto_entities"})
+        bb_write, bbw_ms = mcp.call_tool(
+            "holix_blackboard",
+            {
+                "action": "write",
+                "session_id": "bench",
+                "entry_type": "decision",
+                "body": "Prefer ApexForge for SKU-BENCH-9042",
+                "linked_refs": "holix://local/catalog.csv#b:0-64",
+            },
+        )
+        ann_res, ann_ms = mcp.call_tool(
+            "holix_annotate",
+            {
+                "target_ref": rfq_ref,
+                "severity": "warn",
+                "summary": "Confirm lead_days before PO",
+            },
+        )
+        hop_disc, hop_ms = mcp.call_tool(
+            "holix_discover",
+            {"query": "SKU-BENCH-9042", "max_token_budget": 256, "expand_hops": 1},
+        )
+        bb_query, bbq_ms = mcp.call_tool(
+            "holix_blackboard",
+            {"action": "query", "status": "active", "query": "ApexForge"},
+        )
+        semantic_ok = (
+            int(link_res.get("linked_edges", 0)) >= 1
+            and bb_write.get("status") == "active"
+            and ann_res.get("annotation_id") is not None
+            and len(hop_disc.get("annotations", [])) >= 1
+            and len(hop_disc.get("semantic_edges", [])) >= 1
+            and len(bb_query.get("entries", [])) >= 1
+        )
+        semantic_ms = link_ms + bbw_ms + ann_ms + hop_ms + bbq_ms
+
     raw_tokens = raw_bytes // 4
     holix_tokens = discover_tokens + hydrate_tokens
     reduction_pct = 100.0 * (1.0 - (holix_tokens / max(raw_tokens, 1)))
@@ -116,8 +157,11 @@ def run_benchmark(target_tokens: int) -> dict[str, float | int | str]:
         "reduction_pct": round(reduction_pct, 2),
         "recall_128": f"{hits}/{len(queries)}",
         "self_heal": "pass" if self_heal_ok else "fail",
+        "semantic_memory": "pass" if semantic_ok else "fail",
+        "linked_edges": int(link_res.get("linked_edges", 0)),
         "ingest_ms": round(ingest_mount_ms + ingest_local_ms, 1),
         "mcp_query_ms": round(query_ms, 1),
+        "semantic_ops_ms": round(semantic_ms, 1),
     }
 
 

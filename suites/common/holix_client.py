@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import threading
 import time
@@ -10,10 +11,14 @@ from pathlib import Path
 from typing import Any
 
 
+def holix_bin() -> str:
+    return os.environ.get("HOLIX_BIN", "holix")
+
+
 def run_holix_cli(args: list[str], cwd: Path) -> tuple[str, float]:
     t0 = time.perf_counter()
     proc = subprocess.run(
-        ["holix", *args],
+        [holix_bin(), *args],
         cwd=str(cwd),
         capture_output=True,
         text=True,
@@ -26,7 +31,7 @@ def run_holix_cli(args: list[str], cwd: Path) -> tuple[str, float]:
 
 def holix_version() -> str:
     proc = subprocess.run(
-        ["holix", "--version"],
+        [holix_bin(), "--version"],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -43,7 +48,7 @@ class PersistentHolixMcp:
         self._next_id = 1
         self._stderr_lines: list[str] = []
         self._proc = subprocess.Popen(
-            ["holix", "serve"],
+            [holix_bin(), "serve"],
             cwd=str(cwd),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,

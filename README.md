@@ -8,7 +8,7 @@
 | :--- | :--- | :--- |
 | `suites/mixed_workspace` | Synthetic local `.csv`/`.eml` + mounted `.md` + decoys | Multi-repo federated mounts, tabular/email slicers, semantic memory, `Recall@128`, and drift self-healing |
 | `suites/text_niah` | `gkamradt/needle-in-a-haystack` (Paul Graham essays) + `RULER` | `32k` to `128k+` token scaling at `max_token_budget = 128` over persistent `holix serve` |
-| `suites/pdf_haystack` | `AmazonScience/document-haystack` + `MMLongBench-Doc` | Long-PDF page retrieval (`5` to `200` pages) with bounded `huggingface_hub` downloads |
+| `suites/pdf_haystack` | Offline multi-page PDF generator or `AmazonScience/document-haystack` | Multi-page PDF header gating, `BinarySpan` discovery under `max_token_budget`, and bounded hydration |
 
 ## Prerequisites
 
@@ -38,7 +38,13 @@ Run the `32k` / `64k` / `128k` text haystack sweep:
 python suites/text_niah/run.py --lengths 32768 65536 131072
 ```
 
-Fetch bounded corpora subsets on demand (`--limit` file cap and `--max-mb` download cap):
+Run the offline multi-page PDF benchmark (`--synthetic` or automatic offline fallback):
+
+```bash
+python suites/pdf_haystack/run.py --limit 20 --pages 30 --budget 256
+```
+
+Fetch bounded external corpora subsets on demand (`--limit` file cap and `--max-mb` download cap):
 
 ```bash
 python scripts/fetch_corpora.py --suite text_niah --limit 20 --max-mb 50

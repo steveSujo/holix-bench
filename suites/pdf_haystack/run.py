@@ -157,20 +157,19 @@ def main() -> None:
             matched = next((p for p in projs if expected_name in p.get("uri", "")), None)
             if matched:
                 hits += 1
-                if hydrated_ok < 3:
-                    try:
-                        hyd, h_ms = mcp.call_tool(
-                            "holix_hydrate",
-                            {"ref": matched["ref"], "discovery_mode": False},
-                        )
-                        query_ms += h_ms
-                        hydrate_tokens += min((int(hyd.get("byte_len", 0)) + 3) // 4, 256)
-                        if hyd.get("byte_len", 0) > 0:
-                            hydrated_ok += 1
-                    except RuntimeError as exc:
-                        if "SpanExceedsMaxBytes" not in str(exc):
-                            raise
-                        fail_closed_oversized += 1
+                try:
+                    hyd, h_ms = mcp.call_tool(
+                        "holix_hydrate",
+                        {"ref": matched["ref"], "discovery_mode": False},
+                    )
+                    query_ms += h_ms
+                    hydrate_tokens += min((int(hyd.get("byte_len", 0)) + 3) // 4, 256)
+                    if hyd.get("byte_len", 0) > 0:
+                        hydrated_ok += 1
+                except RuntimeError as exc:
+                    if "SpanExceedsMaxBytes" not in str(exc):
+                        raise
+                    fail_closed_oversized += 1
 
     holix_tokens = discover_tokens + hydrate_tokens
     res: dict[str, float | int | str] = {

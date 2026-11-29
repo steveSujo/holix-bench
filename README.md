@@ -1,0 +1,55 @@
+# holix-bench
+
+`holix-bench` is the external benchmark harness repository for [`holix`](https://github.com/steveSujo/holix). Only the Python harnesses, corpus fetcher, and recorded Markdown result tables live in Git so that multi-gigabyte downloaded corpora stay gitignored inside `corpora/`.
+
+## Suites
+
+| Suite | Target Corpora | What It Stresses in `holix` |
+| :--- | :--- | :--- |
+| `suites/code_crm` | Synthetic local `.csv`/`.eml` + mounted `.md` + decoys | Multi-repo federated mounts, `csv-xlsx` and `email` slicers, `Recall@128`, and drift self-healing |
+| `suites/text_niah` | `gkamradt/needle-in-a-haystack` (Paul Graham essays) + `RULER` | `32k` to `128k+` token scaling at `max_token_budget = 128` over persistent `holix serve` |
+| `suites/pdf_haystack` | `AmazonScience/document-haystack` + `MMLongBench-Doc` | Long-PDF page retrieval (`5` to `200` pages) with bounded `huggingface_hub` downloads |
+
+## Prerequisites
+
+Install `holix` (`v1.0.0` or newer) on `PATH`:
+
+```bash
+cargo install holix-cli --locked
+```
+
+Python `3.10+` runs `suites/code_crm` and `suites/text_niah` with zero third-party packages. To fetch Hugging Face PDF or multimodal datasets, install `huggingface_hub`:
+
+```bash
+pip install huggingface_hub
+```
+
+## Quickstart
+
+Run the offline multi-repo CRM and code benchmark (`~164k` tokens):
+
+```bash
+python suites/code_crm/run.py --tokens 160000
+```
+
+Run the `32k` / `64k` / `128k` text haystack sweep:
+
+```bash
+python suites/text_niah/run.py --lengths 32768 65536 131072
+```
+
+Fetch bounded corpora subsets on demand (`--limit` file cap and `--max-mb` download cap):
+
+```bash
+python scripts/fetch_corpora.py --suite text_niah --limit 20 --max-mb 50
+python scripts/fetch_corpora.py --suite pdf_haystack --limit 20 --max-mb 250
+python suites/pdf_haystack/run.py --limit 10 --budget 256
+```
+
+## Recorded Results
+
+See [results/v1.0.0.md](results/v1.0.0.md) for verified `holix 1.0.0` numbers (`99.95%` token reduction on `164,087` CRM/code tokens in `251.0 ms`, and `99.98%` token reduction at `131k` text tokens in `57.4 ms`).
+
+## License
+
+Dual-licensed under `MIT OR Apache-2.0` ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)).

@@ -1,0 +1,14 @@
+# Corpora & local indexes
+corpora/
+raw_downloads/
+.holix/
+*.db
+*.db-wal
+*.db-shm
+
+# Python caches & environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/

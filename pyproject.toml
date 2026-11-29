@@ -1,0 +1,13 @@
+[project]
+name = "holix-bench"
+version = "0.1.0"
+description = "Reproducible NIAH, RULER, PDF haystack, and multi-repo CRM/code benchmark suites for holix."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT OR Apache-2.0" }
+authors = [{ name = "Steve Sujo Pulikottil" }]
+dependencies = []
+
+[project.optional-dependencies]
+fetch = ["huggingface_hub>=0.24", "datasets>=2.20"]
+xlsx = ["openpyxl>=3.1"]

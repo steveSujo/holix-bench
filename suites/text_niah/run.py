@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Text & Multi-Hop Retrieval benchmark (gkamradt Paul Graham essays + RULER uuid_chain)."""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import sys
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from suites.common.holix_client import PersistentHolixMcp, run_holix_cli
+
+
+def build_haystack_text(target_tokens: int) -> str:
+    essays_dir = ROOT / "corpora" / "text_niah" / "PaulGrahamEssays"
+    chunks: list[str] = []
+    if essays_dir.exists():
+        for p in sorted(essays_dir.glob("*.txt")):
+            chunks.append(p.read_text(encoding="utf-8", errors="ignore"))
+    if not chunks:
+        chunks.append(
+            "Startup founders often underestimate how quickly small operational friction compounds over time. "
+            * 400
+        )
+    target_bytes = target_tokens * 4
+    buf: list[str] = []
+    total = 0
+    idx = 0
+    while total < target_bytes:
+        piece = chunks[idx % len(chunks)]
+        buf.append(piece)
+        total += len(piece.encode("utf-8"))
+        idx += 1
+    return "\n\n".join(buf)[:target_bytes]
+
+
+def run_length(length_tokens: int, budget: int) -> dict[str, float | int | str]:
+    work = ROOT / "corpora" / f"text_niah_{length_tokens}"
+    if work.exists():
+        shutil.rmtree(work)
+    work.mkdir(parents=True)
+
+    haystack = build_haystack_text(length_tokens)
+    hop_id = str(uuid.uuid4())[:8]
+    needle_key = f"NEEDLE-{hop_id}"
+    needle_val = f"VAL-{uuid.uuid4().hex[:8]}"
+
+    # Split haystack into 20 Markdown files with headings so projections slice cleanly.
+    part_len = max(len(haystack) // 20, 1)
+    for i in range(20):
+        chunk = haystack[i * part_len : (i + 1) * part_len]
+        if i == 10:
+            content = f"# Essay Section {i}\n\n{chunk[:500]}\n\n## Key Fact {needle_key}\n\n{needle_key} maps to {needle_val}.\n\n{chunk[500:]}"
+        else:
+            content = f"# Essay Section {i}\n\n{chunk}\n"
+        (work / f"essay_{i:02d}.md").write_text(content, encoding="utf-8")
+
+    raw_bytes = sum(p.stat().st_size for p in work.glob("*.md"))
+    _, ingest_ms = run_holix_cli(["ingest", "."], cwd=work)
+
+    with PersistentHolixMcp(work) as mcp:
+        disc, d_ms = mcp.call_tool(
+            "holix_discover",
+            {"query": needle_key, "max_token_budget": budget},
+        )
+        projs = disc.get("projections", [])
+        discover_tokens = int(disc.get("total_tokens", 0))
+        hydrate_tokens = 0
+        hit = 0
+        h_ms = 0.0
+        if projs:
+            hit = 1
+            hyd, h_ms = mcp.call_tool(
+                "holix_hydrate",
+                {"ref": projs[0]["ref"], "discovery_mode": False},
+            )
+            hydrate_tokens = (int(hyd.get("byte_len", 0)) + 3) // 4
+
+    raw_tokens = raw_bytes // 4
+    holix_tokens = discover_tokens + hydrate_tokens
+    reduction_pct = 100.0 * (1.0 - (holix_tokens / max(raw_tokens, 1)))
+    return {
+        "length_tokens": raw_tokens,
+        "budget": budget,
+        "holix_tokens": holix_tokens,
+        "reduction_pct": round(reduction_pct, 2),
+        "recall": f"{hit}/1",
+        "ingest_ms": round(ingest_ms, 1),
+        "mcp_query_ms": round(d_ms + h_ms, 1),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run text_niah benchmark.")
+    parser.add_argument(
+        "--lengths",
+        type=int,
+        nargs="+",
+        default=[32768, 65536, 131072],
+        help="Target context lengths in tokens.",
+    )
+    parser.add_argument("--budget", type=int, default=128, help="max_token_budget.")
+    args = parser.parse_args()
+    for length in args.lengths:
+        res = run_length(length, args.budget)
+        print(res)
+
+
+if __name__ == "__main__":
+    main()

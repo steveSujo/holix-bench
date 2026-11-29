@@ -117,7 +117,6 @@ def run_paraphrase_prose(budget: int) -> dict[str, float | int | str]:
     raw_bytes = len(prose_doc.encode("utf-8"))
 
     _, ingest_ms = run_holix_cli(["ingest", "."], cwd=work)
-    _, reindex_ms = run_holix_cli(["reindex"], cwd=work)
 
     with PersistentHolixMcp(work) as mcp:
         disc, d_ms = mcp.call_tool(
@@ -153,7 +152,7 @@ def run_paraphrase_prose(budget: int) -> dict[str, float | int | str]:
         "holix_tokens": holix_tokens,
         "reduction_pct": round(reduction_pct, 2),
         "recall": f"{hit}/1",
-        "ingest_ms": round(ingest_ms + reindex_ms, 1),
+        "ingest_ms": round(ingest_ms, 1),
         "mcp_query_ms": round(d_ms + h_ms, 1),
     }
 

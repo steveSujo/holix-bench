@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Offline multi-repo CRM/code benchmark (mounts + .csv/.eml + drift self-heal)."""
+"""Offline multi-format workspace benchmark (mounts + .csv/.eml + semantic memory + drift self-heal)."""
 
 from __future__ import annotations
 
 import argparse
 import shutil
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -15,17 +16,17 @@ from suites.common.holix_client import PersistentHolixMcp, holix_version, run_ho
 
 
 def run_benchmark(target_tokens: int) -> dict[str, float | int | str]:
-    work = ROOT / "corpora" / "code_crm_run"
+    work = ROOT / "corpora" / "mixed_workspace_run"
     if work.exists():
         shutil.rmtree(work)
     local_dir = work / "local"
-    mount_dir = work / "mount_crm"
+    mount_dir = work / "mount_shared"
     local_dir.mkdir(parents=True)
     mount_dir.mkdir(parents=True)
 
     # Generate noisy decoy Markdown files up to target_tokens.
     target_bytes = target_tokens * 4
-    filler = "quarterly pipeline review filler text without target needle " * 280
+    filler = "quarterly architecture review filler text without target needle " * 280
     raw_bytes = 0
     idx = 0
     while raw_bytes < target_bytes:
@@ -34,31 +35,38 @@ def run_benchmark(target_tokens: int) -> dict[str, float | int | str]:
         raw_bytes += len(decoy.encode("utf-8"))
         idx += 1
 
-    csv_doc = "sku,supplier,price_usd,lead_days\nSKU-BENCH-9042,ApexForge,1420,14\n"
+    csv_doc = "id,owner,priority,eta_days\nTASK-BENCH-9042,core-team,1,14\n"
     eml_doc = (
-        "From: buyer@acme.example\r\n"
-        "To: sales@holix.example\r\n"
-        "Subject: RFQ-7719\r\n  Urgent\r\n"
+        "From: ops@example.org\r\n"
+        "To: eng@example.org\r\n"
+        "Subject: RFC-7719\r\n  Review\r\n"
         'Content-Type: multipart/mixed; boundary="B1"\r\n\r\n'
         "--B1\r\nContent-Type: text/plain\r\n\r\n"
-        "Please quote NEEDLE-EMAIL-BENCH-7719 for SKU-BENCH-9042 delivery.\r\n"
+        "Please verify NEEDLE-EMAIL-BENCH-7719 for TASK-BENCH-9042 rollout.\r\n"
         "--B1\r\nContent-Type: application/pdf\r\nContent-Transfer-Encoding: base64\r\n\r\n"
         "JVBERi0xLjQKAAAA\r\n--B1--\r\n"
     )
-    mount_needle = "# Contract Addendum NEEDLE-MOUNT-BENCH-4917\n\nClause 9: applies to all regions.\n"
+    mount_needle = "# Shared Addendum NEEDLE-MOUNT-BENCH-4917\n\nSection 9: applies to all environments.\n"
 
-    (local_dir / "catalog.csv").write_bytes(csv_doc.encode("utf-8"))
-    (local_dir / "rfq.eml").write_bytes(eml_doc.encode("utf-8"))
+    spec_doc = "# Architecture Spec\n\n## Section SPEC-BENCH-9042\nRollout target: core-team.\n"
+    (local_dir / "records.csv").write_bytes(csv_doc.encode("utf-8"))
+    (local_dir / "thread.eml").write_bytes(eml_doc.encode("utf-8"))
+    (local_dir / "spec.md").write_bytes(spec_doc.encode("utf-8"))
     (mount_dir / "addendum.md").write_bytes(mount_needle.encode("utf-8"))
-    raw_bytes += len(csv_doc.encode()) + len(eml_doc.encode()) + len(mount_needle.encode())
+    raw_bytes += (
+        len(csv_doc.encode())
+        + len(eml_doc.encode())
+        + len(spec_doc.encode())
+        + len(mount_needle.encode())
+    )
 
     _, ingest_mount_ms = run_holix_cli(["ingest", "."], cwd=mount_dir)
     _, ingest_local_ms = run_holix_cli(["ingest", "."], cwd=local_dir)
-    run_holix_cli(["mount", "crm", str(mount_dir), "--rw"], cwd=local_dir)
+    run_holix_cli(["mount", "shared", str(mount_dir), "--rw"], cwd=local_dir)
 
     queries = [
-        ("SKU-BENCH-9042", "catalog.csv"),
-        ("NEEDLE-EMAIL-BENCH-7719", "rfq.eml"),
+        ("TASK-BENCH-9042", "records.csv"),
+        ("NEEDLE-EMAIL-BENCH-7719", "thread.eml"),
         ("NEEDLE-MOUNT-BENCH-4917", "addendum.md"),
     ]
 
@@ -66,7 +74,7 @@ def run_benchmark(target_tokens: int) -> dict[str, float | int | str]:
     hydrate_tokens = 0
     hits = 0
     query_ms = 0.0
-    rfq_ref = "holix://local/rfq.eml#b:0-128"
+    thread_ref = "holix://local/thread.eml#b:0-128"
 
     with PersistentHolixMcp(local_dir) as mcp:
         for q, expected_uri in queries:
@@ -80,8 +88,8 @@ def run_benchmark(target_tokens: int) -> dict[str, float | int | str]:
             matched = next((p for p in projs if expected_uri in p.get("uri", "")), None)
             if matched:
                 hits += 1
-                if expected_uri == "rfq.eml":
-                    rfq_ref = matched["ref"]
+                if expected_uri == "thread.eml":
+                    thread_ref = matched["ref"]
                 hyd, h_ms = mcp.call_tool(
                     "holix_hydrate",
                     {"ref": matched["ref"], "discovery_mode": False},
@@ -89,25 +97,27 @@ def run_benchmark(target_tokens: int) -> dict[str, float | int | str]:
                 query_ms += h_ms
                 hydrate_tokens += (int(hyd.get("byte_len", 0)) + 3) // 4
 
-        # Drifted-anchor self-heal check on local repo: edit file, re-discover, and hydrate new ref
-        import time
-
-        time.sleep(0.05)
-        drifted = ("# Header\n" * 20) + "sku,supplier,price_usd,lead_days\nSKU-BENCH-9042,ApexForge,1420,14\n"
-        (local_dir / "catalog.csv").write_text(drifted, encoding="utf-8")
+        # Drifted-anchor self-heal check on local repo: edit file past 500ms sync cooldown, re-discover, and hydrate new ref
+        time.sleep(0.55)
+        drifted = ("# Header\n" * 20) + spec_doc
+        (local_dir / "spec.md").write_text(drifted, encoding="utf-8")
         redisc, rd_ms = mcp.call_tool(
             "holix_discover",
-            {"query": "SKU-BENCH-9042", "max_token_budget": 128},
+            {"query": "SPEC-BENCH-9042", "max_token_budget": 128},
         )
-        new_ref = redisc["projections"][0]["ref"]
+        drifted_proj = next(
+            (p for p in redisc.get("projections", []) if "spec.md" in p.get("uri", "")),
+            redisc["projections"][0],
+        )
+        new_ref = drifted_proj["ref"]
         heal, heal_ms = mcp.call_tool(
             "holix_hydrate",
             {"ref": new_ref, "discovery_mode": False},
         )
-        self_heal_ok = "SKU-BENCH-9042" in heal.get("text", "")
+        self_heal_ok = "SPEC-BENCH-9042" in heal.get("text", "")
         query_ms += rd_ms + heal_ms
 
-        # M14/M15 semantic memory checks: auto_entities + blackboard + annotation + expand_hops
+        # Semantic memory checks: auto_entities + blackboard + annotation + expand_hops
         link_res, link_ms = mcp.call_tool("holix_link", {"action": "auto_entities"})
         bb_write, bbw_ms = mcp.call_tool(
             "holix_blackboard",
@@ -115,25 +125,25 @@ def run_benchmark(target_tokens: int) -> dict[str, float | int | str]:
                 "action": "write",
                 "session_id": "bench",
                 "entry_type": "decision",
-                "body": "Prefer ApexForge for SKU-BENCH-9042",
-                "linked_refs": "holix://local/catalog.csv#b:0-64",
+                "body": "Assign core-team to TASK-BENCH-9042",
+                "linked_refs": "holix://local/records.csv#b:0-64",
             },
         )
         ann_res, ann_ms = mcp.call_tool(
             "holix_annotate",
             {
-                "target_ref": rfq_ref,
+                "target_ref": thread_ref,
                 "severity": "warn",
-                "summary": "Confirm lead_days before PO",
+                "summary": "Confirm rollout window before deploy",
             },
         )
         hop_disc, hop_ms = mcp.call_tool(
             "holix_discover",
-            {"query": "SKU-BENCH-9042", "max_token_budget": 256, "expand_hops": 1},
+            {"query": "TASK-BENCH-9042", "max_token_budget": 256, "expand_hops": 1},
         )
         bb_query, bbq_ms = mcp.call_tool(
             "holix_blackboard",
-            {"action": "query", "status": "active", "query": "ApexForge"},
+            {"action": "query", "status": "active", "query": "core-team"},
         )
         semantic_ok = (
             int(link_res.get("linked_edges", 0)) >= 1
@@ -166,7 +176,7 @@ def run_benchmark(target_tokens: int) -> dict[str, float | int | str]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run offline code_crm benchmark.")
+    parser = argparse.ArgumentParser(description="Run offline mixed_workspace benchmark.")
     parser.add_argument("--tokens", type=int, default=160000, help="Target raw corpus tokens.")
     args = parser.parse_args()
     res = run_benchmark(args.tokens)

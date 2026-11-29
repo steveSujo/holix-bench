@@ -6,7 +6,7 @@
 
 | Suite | Target Corpora | What It Stresses in `holix` |
 | :--- | :--- | :--- |
-| `suites/code_crm` | Synthetic local `.csv`/`.eml` + mounted `.md` + decoys | Multi-repo federated mounts, `csv-xlsx` and `email` slicers, `Recall@128`, and drift self-healing |
+| `suites/mixed_workspace` | Synthetic local `.csv`/`.eml` + mounted `.md` + decoys | Multi-repo federated mounts, tabular/email slicers, semantic memory, `Recall@128`, and drift self-healing |
 | `suites/text_niah` | `gkamradt/needle-in-a-haystack` (Paul Graham essays) + `RULER` | `32k` to `128k+` token scaling at `max_token_budget = 128` over persistent `holix serve` |
 | `suites/pdf_haystack` | `AmazonScience/document-haystack` + `MMLongBench-Doc` | Long-PDF page retrieval (`5` to `200` pages) with bounded `huggingface_hub` downloads |
 
@@ -18,7 +18,7 @@ Install `holix` (`v1.0.0` or newer) on `PATH`:
 cargo install holix-cli --locked
 ```
 
-Python `3.10+` runs `suites/code_crm` and `suites/text_niah` with zero third-party packages. To fetch Hugging Face PDF or multimodal datasets, install `huggingface_hub`:
+Python `3.10+` runs `suites/mixed_workspace` and `suites/text_niah` with zero third-party packages. To fetch Hugging Face PDF or multimodal datasets, install `huggingface_hub`:
 
 ```bash
 pip install huggingface_hub
@@ -26,10 +26,10 @@ pip install huggingface_hub
 
 ## Quickstart
 
-Run the offline multi-repo CRM and code benchmark (`~164k` tokens):
+Run the offline multi-format workspace benchmark (`~164k` tokens):
 
 ```bash
-python suites/code_crm/run.py --tokens 160000
+python suites/mixed_workspace/run.py --tokens 160000
 ```
 
 Run the `32k` / `64k` / `128k` text haystack sweep:
@@ -48,7 +48,7 @@ python suites/pdf_haystack/run.py --limit 10 --budget 256
 
 ## Recorded Results
 
-See [results/v1.0.0.md](results/v1.0.0.md) for verified `holix 1.0.0` numbers (`99.95%` token reduction on `164,087` CRM/code tokens in `251.0 ms`, and `99.98%` token reduction at `131k` text tokens in `57.4 ms`).
+See [results/v1.0.0.md](results/v1.0.0.md), [results/v1.2.0.md](results/v1.2.0.md), and [results/v1.3.0.md](results/v1.3.0.md) (`99.83%` token reduction across `161,574` mixed-workspace tokens and `99.96%` at `131k` text tokens) for recorded results.
 
 ## License
 

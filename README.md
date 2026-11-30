@@ -8,7 +8,8 @@
 | :--- | :--- | :--- |
 | `suites/mixed_workspace` | Synthetic local `.csv`/`.eml` + mounted `.md` + decoys | Multi-repo federated mounts, tabular/email slicers, semantic memory, `Recall@128`, and drift self-healing |
 | `suites/text_niah` | `gkamradt/needle-in-a-haystack` (Paul Graham essays) + `RULER` | `32k` to `128k+` token scaling at `max_token_budget = 128` over persistent `holix serve` |
-| `suites/pdf_haystack` | Offline multi-page PDF generator or `AmazonScience/document-haystack` | Multi-page PDF header gating, `BinarySpan` discovery under `max_token_budget`, and bounded hydration |
+| `suites/pdf_haystack` | Offline multi-page PDF generator or `AmazonScience/document-haystack` | Multi-page PDF page extraction (`lopdf`), `prose.rs` folding, and `#p:N` hydration |
+| `suites/linux_kernel` | `torvalds/linux` (sparse `mm`/`include/linux`/`drivers/nvme` or full tree) | Kernel-scale ingest footprint, caller discovery (`folio_lock`), and comment-to-code retrieval |
 
 ## Prerequisites
 
@@ -50,11 +51,22 @@ Fetch bounded external corpora subsets on demand (`--limit` file cap and `--max-
 python scripts/fetch_corpora.py --suite text_niah --limit 20 --max-mb 50
 python scripts/fetch_corpora.py --suite pdf_haystack --limit 20 --max-mb 250
 python suites/pdf_haystack/run.py --limit 10 --budget 256
+python scripts/fetch_corpora.py --suite linux_kernel
+python suites/linux_kernel/run.py
 ```
 
 ## Recorded Results
 
-See [results/v1.0.0.md](results/v1.0.0.md), [results/v1.2.0.md](results/v1.2.0.md), and [results/v1.3.0.md](results/v1.3.0.md) (`99.83%` token reduction across `161,574` mixed-workspace tokens and `99.96%` at `131k` text tokens) for recorded results.
+See [results/v1.0.0.md](results/v1.0.0.md), [results/v1.2.0.md](results/v1.2.0.md), [results/v1.3.0.md](results/v1.3.0.md), [results/v1.4.0.md](results/v1.4.0.md), and [results/v1.5.0.md](results/v1.5.0.md) for full run logs.
+
+| Version | Suite | Raw Input | Holix Tokens | Reduction | Recall | MCP Latency |
+| :--- | :--- | :--- | ---: | ---: | :---: | ---: |
+| `v1.5.0` | [`suites/linux_kernel`](suites/linux_kernel/run.py) | `7,921,288` tokens (`3,119` kernel files, `30.22 MB`) | `709` (`103` discover + `606` hydrate) | `99.991%` | `4/4` | `66,323.0 ms` |
+| `v1.4.0` | [`suites/pdf_haystack`](suites/pdf_haystack/run.py) | `54.14 MB` (`6` PDFs, `> 4 MiB` each) | `2,121` | — | `6/6` | `3,673.2 ms` |
+| `v1.3.0` | [`suites/mixed_workspace`](suites/mixed_workspace/run.py) | `161,574` tokens | `101` | `99.94%` | `3/3` | `534.2 ms` |
+| `v1.3.0` | [`suites/text_niah`](suites/text_niah/run.py) (`131k`) | `131,212` tokens | `23` | `99.98%` | `1/1` | `110.1 ms` |
+
+Built for [`steveSujo/holix`](https://github.com/steveSujo/holix).
 
 ## License
 

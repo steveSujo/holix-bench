@@ -15,7 +15,7 @@ def holix_bin() -> str:
     return os.environ.get("HOLIX_BIN", "holix")
 
 
-def run_holix_cli(args: list[str], cwd: Path) -> tuple[str, float]:
+def run_holix_cli(args: list[str], cwd: Path, timeout: int | None = None) -> tuple[str, float]:
     t0 = time.perf_counter()
     proc = subprocess.run(
         [holix_bin(), *args],
@@ -23,6 +23,7 @@ def run_holix_cli(args: list[str], cwd: Path) -> tuple[str, float]:
         capture_output=True,
         text=True,
         encoding="utf-8",
+        timeout=timeout,
         check=True,
     )
     elapsed_ms = (time.perf_counter() - t0) * 1000.0

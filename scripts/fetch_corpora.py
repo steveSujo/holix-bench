@@ -120,11 +120,61 @@ def fetch_hf_snapshot(repo_id: str, subdir: str, limit: int, max_mb: float) -> N
     print(f"[fetch] Downloaded {count} files from {repo_id} into {dest}.")
 
 
+def fetch_linux_kernel(full: bool = False) -> None:
+    dest = CORPORA / "linux_kernel" / "linux"
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if full:
+            print("[fetch] Cloning torvalds/linux (--depth 1 full tree)...")
+            subprocess.run(
+                [
+                    "git",
+                    "clone",
+                    "--depth",
+                    "1",
+                    "https://github.com/torvalds/linux.git",
+                    str(dest),
+                ],
+                check=True,
+            )
+        else:
+            print("[fetch] Cloning torvalds/linux (sparse: mm, include/linux, drivers/nvme)...")
+            subprocess.run(
+                [
+                    "git",
+                    "clone",
+                    "--depth",
+                    "1",
+                    "--filter=blob:none",
+                    "--sparse",
+                    "https://github.com/torvalds/linux.git",
+                    str(dest),
+                ],
+                check=True,
+            )
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(dest),
+                    "sparse-checkout",
+                    "set",
+                    "mm",
+                    "include/linux",
+                    "drivers/nvme",
+                ],
+                check=True,
+            )
+    elif full:
+        subprocess.run(["git", "-C", str(dest), "sparse-checkout", "disable"], check=True)
+    print(f"[fetch] Linux kernel corpus ready at {dest} ({dir_size_mb(dest):.2f} MB).")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Fetch bounded corpora for holix-bench.")
     parser.add_argument(
         "--suite",
-        choices=["all", "text_niah", "pdf_haystack", "mm_niah", "vhs"],
+        choices=["all", "text_niah", "pdf_haystack", "mm_niah", "vhs", "linux_kernel"],
         default="text_niah",
         help="Benchmark suite corpus to fetch (default: text_niah).",
     )
@@ -140,6 +190,11 @@ def main() -> None:
         default=250.0,
         help="Maximum download budget in MiB per suite (default: 250).",
     )
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Fetch full tree for linux_kernel instead of sparse mm/include/nvme subset.",
+    )
     args = parser.parse_args()
 
     if args.suite in ("all", "text_niah"):
@@ -150,6 +205,8 @@ def main() -> None:
         fetch_hf_snapshot("OpenGVLab/MM-NIAH", "mm_niah", args.limit, args.max_mb)
     if args.suite in ("all", "vhs"):
         fetch_hf_snapshot("tsunghanwu/visual_haystacks", "vhs", args.limit, args.max_mb)
+    if args.suite == "linux_kernel":
+        fetch_linux_kernel(full=args.full)
 
 
 if __name__ == "__main__":

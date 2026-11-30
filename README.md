@@ -59,12 +59,12 @@ python suites/linux_kernel/run.py
 
 See [results/v1.0.0.md](results/v1.0.0.md), [results/v1.2.0.md](results/v1.2.0.md), [results/v1.3.0.md](results/v1.3.0.md), [results/v1.4.0.md](results/v1.4.0.md), and [results/v1.5.0.md](results/v1.5.0.md) for full run logs.
 
-| Version | Suite | Raw Input | Holix Tokens | Reduction | Recall | MCP Latency |
-| :--- | :--- | :--- | ---: | ---: | :---: | ---: |
-| `v1.5.0` | [`suites/linux_kernel`](suites/linux_kernel/run.py) | `7,921,288` tokens (`3,119` kernel files, `30.22 MB`) | `709` (`103` discover + `606` hydrate) | `99.991%` | `4/4` | `66,323.0 ms` |
-| `v1.4.0` | [`suites/pdf_haystack`](suites/pdf_haystack/run.py) | `54.14 MB` (`6` PDFs, `> 4 MiB` each) | `2,121` | — | `6/6` | `3,673.2 ms` |
-| `v1.3.0` | [`suites/mixed_workspace`](suites/mixed_workspace/run.py) | `161,574` tokens | `101` | `99.94%` | `3/3` | `534.2 ms` |
-| `v1.3.0` | [`suites/text_niah`](suites/text_niah/run.py) (`131k`) | `131,212` tokens | `23` | `99.98%` | `1/1` | `110.1 ms` |
+| Version | Suite | Raw Input | Holix Tokens | Reduction | Recall | Ingest Time | MCP Latency |
+| :--- | :--- | :--- | ---: | ---: | :---: | ---: | ---: |
+| `v1.5.0` | [`suites/linux_kernel`](suites/linux_kernel/run.py) | `7,921,288` tokens (`3,119` kernel files, `30.22 MB`) | `709` | `99.991%` | `4/4` | `~29.9 min` (`6.7 min` `index.db` + `23.2 min` `router.vdb`; hit `30 min` timeout) | `66.3 s` (`1.1 min`, `66,323.0 ms`) |
+| `v1.5.0` | [`suites/mixed_workspace`](suites/mixed_workspace/run.py) | `161,574` tokens | `101` | `99.94%` | `3/3` | `3,537.2 ms` | `523.6 ms` |
+| `v1.5.0` | [`suites/text_niah`](suites/text_niah/run.py) (`131k`) | `131,212` tokens | `23` | `99.98%` | `1/1` | `2,001.5 ms` | `93.0 ms` |
+| `v1.5.0` | [`suites/pdf_haystack`](suites/pdf_haystack/run.py) (`document-haystack`) | `54.14 MB` (`6` PDFs, `> 4 MiB` each) | `1,799` | — | `6/6` | `8,214.3 ms` | `4,724.7 ms` |
 
 Built for [`steveSujo/holix`](https://github.com/steveSujo/holix).
 
